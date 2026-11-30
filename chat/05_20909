@@ -847,3 +847,870 @@ st.caption(
 ### 💡 추가 팁
 
 * 만약 **"단순 선형회귀모형" 외에 "다항회귀(2차 함수 등)"나 다른 회귀모형끼리 비교**하고 싶으신 거라면, `3. 회귀모형 비교` 파트에 2차 다항회귀(`np.polyfit`)를 추가해서 선형회귀와 MSE, MAE, $R^2$를 나란히 비교할 수도 있습니다. 필요하시면 말씀해 주세요!
+
+#내 프롬포트: 원래 줬던 코드에 있는 최상단의 그래프 두 개는 남겨놔줘. 꺾은선 그래프 말이야. 아침식사 결식률과 신체활동 실천율 사이의 상관관계를 나타내는 꺾은선 그래프. 
+#AI 답변: 처음 주셨던 코드에는 꺾은선 그래프가 포함되어 있지 않았기 때문에, 요청하신 "연도별 아침식사 결식률과 선택한 신체활동 실천율의 추이를 비교하는 최상단 꺾은선 그래프"를 새로 구현하여 가장 위쪽에 배치했습니다.
+
+두 지표의 추이를 한눈에 직관적으로 비교하실 수 있도록 **2단 구조(위: 아침식사 결식률 추이 / 아래: 신체활동 실천율 추이)** 또는 **나란히 배치된 2개의 꺾은선 그래프**로 구성했습니다.
+
+### 수정된 전체 코드
+
+```python
+import streamlit as st
+import pandas as pd
+import numpy as np
+import plotly.graph_objects as go
+from scipy import stats
+
+# =====================================
+# 1. 페이지 설정
+# =====================================
+st.set_page_config(
+    page_title="청소년 생활습관 회귀분석",
+    page_icon="📊",
+    layout="wide"
+)
+
+st.title("📊 청소년 아침식사 결식률과 신체활동 실천율 회귀분석")
+
+st.markdown("""
+**탐구 질문:** 청소년의 아침식사 결식률이 높아질수록 
+신체활동 실천율은 얼마나 감소하는가?
+
+**분석 대상:** 전체 청소년 (2019~2025년)  
+**분석 방법:** 단순 선형회귀분석
+""")
+
+st.divider()
+
+# =====================================
+# 2. 데이터 입력
+# =====================================
+@st.cache_data
+def load_data():
+    records = [
+        ("전체", 2019, 35.7, 29.8, 56.4, 28.9),
+        ("전체", 2020, 37.3, 19.1, 39.6, 25.6),
+        ("전체", 2021, 38.0, 18.2, 39.1, 26.4),
+        ("전체", 2022, 39.0, 21.9, 45.0, 27.6),
+        ("전체", 2023, 41.1, 14.6, 34.3, 23.9),
+        ("전체", 2024, 42.4, 13.5, 33.0, 21.9),
+        ("전체", 2025, 43.6, 11.4, 28.9, 21.9),
+    ]
+
+    columns = [
+        "성별",
+        "연도",
+        "아침식사 결식률",
+        "하루 60분 주5일 이상 신체활동 실천율",
+        "주3일 이상 고강도 신체활동 실천율",
+        "주3일 이상 근력강화운동 실천율"
+    ]
+
+    return pd.DataFrame(records, columns=columns)
+
+
+df = load_data()
+
+# =====================================
+# 3. 사이드바 (지표만 선택)
+# =====================================
+st.sidebar.header("🎛️ 분석 설정")
+
+activity_options = [
+    "하루 60분 주5일 이상 신체활동 실천율",
+    "주3일 이상 고강도 신체활동 실천율",
+    "주3일 이상 근력강화운동 실천율"
+]
+
+activity = st.sidebar.selectbox(
+    "신체활동 지표 선택",
+    activity_options
+)
+
+# =====================================
+# 4. 데이터 필터링 ('전체' 고정)
+# =====================================
+data = df[df["성별"] == "전체"].copy()
+data = data.sort_values("연도").reset_index(drop=True)
+
+x = data["아침식사 결식률"].to_numpy(dtype=float)
+y = data[activity].to_numpy(dtype=float)
+
+# =====================================
+# 5. 최상단 꺾은선 그래프 2개 (연도별 추이 비교)
+# =====================================
+st.subheader("📉 0. 연도별 아침식사 결식률 및 신체활동 실천율 추이")
+
+col_line1, col_line2 = st.columns(2)
+
+with col_line1:
+    fig_line1 = go.Figure()
+    fig_line1.add_trace(
+        go.Scatter(
+            x=data["연도"],
+            y=data["아침식사 결식률"],
+            mode="lines+markers+text",
+            text=data["아침식사 결식률"].astype(str) + "%",
+            textposition="top center",
+            name="아침식사 결식률",
+            line=dict(color="#EF553B", width=3),
+            marker=dict(size=9)
+        )
+    )
+    fig_line1.update_layout(
+        title="연도별 아침식사 결식률 변화 (%)",
+        xaxis_title="연도",
+        yaxis_title="결식률 (%)",
+        yaxis_range=[min(x) - 3, max(x) + 4],
+        height=380,
+        template="plotly_white"
+    )
+    st.plotly_chart(fig_line1, use_container_width=True)
+
+with col_line2:
+    fig_line2 = go.Figure()
+    fig_line2.add_trace(
+        go.Scatter(
+            x=data["연도"],
+            y=data[activity],
+            mode="lines+markers+text",
+            text=data[activity].astype(str) + "%",
+            textposition="top center",
+            name=activity,
+            line=dict(color="#636EFA", width=3),
+            marker=dict(size=9)
+        )
+    )
+    fig_line2.update_layout(
+        title=f"연도별 {activity} 변화 (%)",
+        xaxis_title="연도",
+        yaxis_title="실천율 (%)",
+        yaxis_range=[max(0, min(y) - 5), max(y) + 8],
+        height=380,
+        template="plotly_white"
+    )
+    st.plotly_chart(fig_line2, use_container_width=True)
+
+st.divider()
+
+# =====================================
+# 6. 회귀분석 및 오차 계산
+# =====================================
+reg = stats.linregress(x, y)
+
+slope = reg.slope
+intercept = reg.intercept
+r = reg.rvalue
+p = reg.pvalue
+
+pred = intercept + slope * x
+residual = y - pred
+
+# 결정계수
+sse = np.sum(residual ** 2)
+sst = np.sum((y - np.mean(y)) ** 2)
+r2 = 1 - sse / sst
+
+# 오차 평가 지표
+mse = np.mean(residual ** 2)
+rmse = np.sqrt(mse)
+mae = np.mean(np.abs(residual))
+
+# 베이스라인 (평균값 예측)
+baseline_pred = np.full(len(y), np.mean(y))
+baseline_mse = np.mean((y - baseline_pred) ** 2)
+baseline_rmse = np.sqrt(baseline_mse)
+baseline_mae = np.mean(np.abs(y - baseline_pred))
+
+# 예측값 및 잔차 저장
+data["회귀 예측값"] = pred
+data["잔차"] = residual
+
+# =====================================
+# 7. 모델 평가 지표 (MAE, MSE, 결정계수 중심)
+# =====================================
+st.subheader("📌 1. 회귀모형 평가 지표")
+
+c1, c2, c3, c4 = st.columns(4)
+
+c1.metric("결정계수 (R²)", f"{r2:.4f}")
+c2.metric("MSE (평균제곱오차)", f"{mse:.4f}")
+c3.metric("MAE (평균절대오차)", f"{mae:.4f}")
+c4.metric("회귀계수 (기울기)", f"{slope:.4f}")
+
+st.markdown("### 📐 도출된 회귀식")
+st.latex(rf"\hat{{Y}} = {intercept:.4f} {slope:+.4f}X")
+
+# =====================================
+# 8. 실제값과 회귀선
+# =====================================
+st.divider()
+st.subheader("📈 2. 실제 데이터와 회귀선")
+
+fig = go.Figure()
+
+fig.add_trace(
+    go.Scatter(
+        x=x,
+        y=y,
+        mode="markers+text",
+        text=data["연도"].astype(str),
+        textposition="top center",
+        name="실제 관측값",
+        marker=dict(size=12, color="#636EFA")
+    )
+)
+
+x_line = np.linspace(min(x), max(x), 100)
+y_line = intercept + slope * x_line
+
+fig.add_trace(
+    go.Scatter(
+        x=x_line,
+        y=y_line,
+        mode="lines",
+        name="회귀선",
+        line=dict(color="#00CC96", width=3)
+    )
+)
+
+fig.update_layout(
+    height=480,
+    xaxis_title="아침식사 결식률 (%)",
+    yaxis_title=f"{activity} (%)",
+    template="plotly_white"
+)
+
+st.plotly_chart(fig, use_container_width=True)
+
+# =====================================
+# 9. 회귀모형 비교 (베이스라인 vs 선형회귀모형)
+# =====================================
+st.divider()
+st.subheader("📊 3. 회귀모형 비교")
+
+comparison = pd.DataFrame({
+    "모델": ["평균값 베이스라인", "단순 선형회귀모형"],
+    "결정계수 (R²)": [0.0000, r2],
+    "MSE": [baseline_mse, mse],
+    "MAE": [baseline_mae, mae],
+    "RMSE": [baseline_rmse, rmse]
+})
+
+st.dataframe(
+    comparison.round(4),
+    use_container_width=True,
+    hide_index=True
+)
+
+col_chart1, col_chart2 = st.columns(2)
+
+with col_chart1:
+    fig2_mse = go.Figure()
+    fig2_mse.add_trace(
+        go.Bar(
+            x=comparison["모델"],
+            y=comparison["MSE"],
+            marker_color=["#A0A0A0", "#00CC96"],
+            text=comparison["MSE"].round(3),
+            textposition="outside"
+        )
+    )
+    fig2_mse.update_layout(
+        title="MSE (평균제곱오차) 비교",
+        yaxis_title="MSE",
+        height=380,
+        template="plotly_white"
+    )
+    st.plotly_chart(fig2_mse, use_container_width=True)
+
+with col_chart2:
+    fig2_mae = go.Figure()
+    fig2_mae.add_trace(
+        go.Bar(
+            x=comparison["모델"],
+            y=comparison["MAE"],
+            marker_color=["#A0A0A0", "#636EFA"],
+            text=comparison["MAE"].round(3),
+            textposition="outside"
+        )
+    )
+    fig2_mae.update_layout(
+        title="MAE (평균절대오차) 비교",
+        yaxis_title="MAE",
+        height=380,
+        template="plotly_white"
+    )
+    st.plotly_chart(fig2_mae, use_container_width=True)
+
+st.caption(
+    "※ 위 지표들을 바탕으로 어떤 모델을 채택할지 직접 비교·판단할 수 있습니다. "
+    "(두 모델 모두 2019~2025년 7개 연도 데이터 기준)"
+)
+
+# =====================================
+# 10. 연도별 예측값과 잔차
+# =====================================
+st.divider()
+st.subheader("🔍 4. 연도별 예측값 및 잔차")
+
+result_table = data[
+    [
+        "연도",
+        "아침식사 결식률",
+        activity,
+        "회귀 예측값",
+        "잔차"
+    ]
+].copy()
+
+result_table.columns = [
+    "연도",
+    "결식률(%)",
+    "실제 실천율(%)",
+    "예측 실천율(%)",
+    "잔차(%p)"
+]
+
+st.dataframe(
+    result_table.round(3),
+    use_container_width=True,
+    hide_index=True
+)
+
+fig3 = go.Figure()
+
+fig3.add_trace(
+    go.Bar(
+        x=data["연도"],
+        y=data["잔차"],
+        marker_color="#EF553B",
+        name="잔차"
+    )
+)
+
+fig3.add_hline(
+    y=0,
+    line_dash="dash",
+    line_color="black"
+)
+
+fig3.update_layout(
+    title="연도별 잔차 분석",
+    xaxis_title="연도",
+    yaxis_title="잔차(%p)",
+    height=350,
+    template="plotly_white"
+)
+
+st.plotly_chart(fig3, use_container_width=True)
+
+# =====================================
+# 11. 수치 요약 (해석 참고용 데이터)
+# =====================================
+st.divider()
+st.subheader("💡 5. 분석 수치 요약")
+
+st.markdown(f"""
+- **분석 대상:** 전체 청소년
+- **선택 지표:** {activity}
+- **회귀계수 (기울기):** {slope:.4f} (결식률 1%p 증가 시 실천율 {slope:+.4f}%p 변화)
+- **결정계수 (R²):** {r2:.4f} (변동 설명력 약 {r2 * 100:.2f}%)
+- **MSE:** {mse:.4f} / **MAE:** {mae:.4f} / **RMSE:** {rmse:.4f}
+- **p-value:** {p:.5f}
+""")
+
+# =====================================
+# 12. 분석의 한계
+# =====================================
+st.divider()
+st.subheader("⚠️ 6. 분석의 한계 및 개선 방향")
+
+with st.expander("분석의 한계 자세히 보기", expanded=True):
+    st.markdown("""
+    1. **데이터 개수의 한계:** 2019~2025년 7개 연도만 분석했습니다.
+    2. **인과관계의 한계:** 회귀분석은 두 변수의 관계를 설명하지만 원인과 결과를 증명하지 않습니다.
+    3. **외부 요인의 영향:** 수면 시간, 학업 스트레스, 코로나19 등의 변수를 통제하지 못했습니다.
+    4. **시간적 추세:** 두 지표가 연도별로 반대 방향으로 변화한 것이 결과에 영향을 미쳤을 수 있습니다.
+    5. **예측력 검증 부족:** 동일한 데이터로 모델을 학습하고 평가했습니다.
+
+    **개선 방향**
+    - 더 긴 기간의 데이터 확보 및 개인별 설문자료 활용
+    - 수면 시간과 학업 스트레스 등 추가 변수 분석
+    - 새로운 데이터로 예측 성능 검증
+    """)
+
+# =====================================
+# 13. 최종 발표 결론 (직접 작성란)
+# =====================================
+st.divider()
+st.subheader("🎓 7. 최종 발표 결론")
+
+conclusion_text = st.text_area(
+    label="위 분석 결과와 모델 비교를 바탕으로 최종 발표 결론을 직접 작성해 주세요.",
+    placeholder="예시:\n1. 선택한 모델과 그 이유 (MSE, MAE, 결정계수 근거):\n2. 탐구 질문에 대한 답:\n3. 분석의 의의 및 한계점:",
+    height=200
+)
+
+if conclusion_text:
+    st.markdown("#### 📝 작성된 최종 결론 미리보기")
+    st.info(conclusion_text)
+
+st.divider()
+
+st.caption(
+    "자료: 제공된 청소년건강행태조사 수치 | "
+    "기간: 2019~2025년 | "
+    "분석: 단순 선형회귀분석"
+)
+
+```
+
+### 추가된 내용 설명
+
+* **최상단 섹션 (`0. 연도별 아침식사 결식률 및 신체활동 실천율 추이`):** 왼쪽에는 **아침식사 결식률**의 연도별 상승 추이 꺾은선 그래프를, 오른쪽에는 사이드바에서 선택한 **신체활동 실천율**의 연도별 하락 추이 꺾은선 그래프를 배치했습니다.
+* 두 그래프를 나란히 보면서 결식률이 올라갈 때 실천율이 떨어지는 반비례 흐름(음의 상관관계)을 직관적으로 설명한 뒤, 아래의 `1. 회귀모형 평가 지표`와 `2. 실제 데이터와 회귀선`으로 자연스럽게 발표 흐름을 이어가실 수 있습니다.
+
+#내 프롬포트: 두개의 그래프로 나뉘어져 있는걸 한 그래프에 담아서 둘 사이의 관계를 잘 볼 수 있게 바꿔줘. 
+#AI 답변: 두 개의 꺾은선 그래프를 하나의 그래프로 합쳐서 연도별 아침식사 결식률(상승 추이)과 선택한 신체활동 실천율(하락 추이)이 교차하거나 반대로 움직이는 흐름을 한눈에 직관적으로 볼 수 있도록 수정했습니다.
+
+수치 범위가 서로 다른 지표(`주3일 이상 고강도 신체활동 실천율` 등)를 선택하더라도 두 선이 겹쳐서 잘 보이도록 **이중 Y축(왼쪽 축: 결식률, 오른쪽 축: 실천율)** 방식을 적용했습니다.
+
+### 수정된 전체 코드
+
+```python
+import streamlit as st
+import pandas as pd
+import numpy as np
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from scipy import stats
+
+# =====================================
+# 1. 페이지 설정
+# =====================================
+st.set_page_config(
+    page_title="청소년 생활습관 회귀분석",
+    page_icon="📊",
+    layout="wide"
+)
+
+st.title("📊 청소년 아침식사 결식률과 신체활동 실천율 회귀분석")
+
+st.markdown("""
+**탐구 질문:** 청소년의 아침식사 결식률이 높아질수록 
+신체활동 실천율은 얼마나 감소하는가?
+
+**분석 대상:** 전체 청소년 (2019~2025년)  
+**분석 방법:** 단순 선형회귀분석
+""")
+
+st.divider()
+
+# =====================================
+# 2. 데이터 입력
+# =====================================
+@st.cache_data
+def load_data():
+    records = [
+        ("전체", 2019, 35.7, 29.8, 56.4, 28.9),
+        ("전체", 2020, 37.3, 19.1, 39.6, 25.6),
+        ("전체", 2021, 38.0, 18.2, 39.1, 26.4),
+        ("전체", 2022, 39.0, 21.9, 45.0, 27.6),
+        ("전체", 2023, 41.1, 14.6, 34.3, 23.9),
+        ("전체", 2024, 42.4, 13.5, 33.0, 21.9),
+        ("전체", 2025, 43.6, 11.4, 28.9, 21.9),
+    ]
+
+    columns = [
+        "성별",
+        "연도",
+        "아침식사 결식률",
+        "하루 60분 주5일 이상 신체활동 실천율",
+        "주3일 이상 고강도 신체활동 실천율",
+        "주3일 이상 근력강화운동 실천율"
+    ]
+
+    return pd.DataFrame(records, columns=columns)
+
+
+df = load_data()
+
+# =====================================
+# 3. 사이드바 (지표만 선택)
+# =====================================
+st.sidebar.header("🎛️ 분석 설정")
+
+activity_options = [
+    "하루 60분 주5일 이상 신체활동 실천율",
+    "주3일 이상 고강도 신체활동 실천율",
+    "주3일 이상 근력강화운동 실천율"
+]
+
+activity = st.sidebar.selectbox(
+    "신체활동 지표 선택",
+    activity_options
+)
+
+# =====================================
+# 4. 데이터 필터링 ('전체' 고정)
+# =====================================
+data = df[df["성별"] == "전체"].copy()
+data = data.sort_values("연도").reset_index(drop=True)
+
+x = data["아침식사 결식률"].to_numpy(dtype=float)
+y = data[activity].to_numpy(dtype=float)
+
+# =====================================
+# 5. 최상단 통합 꺾은선 그래프 (이중 Y축)
+# =====================================
+st.subheader("📉 0. 연도별 아침식사 결식률 및 신체활동 실천율 추이 비교")
+
+fig_combined = make_subplots(specs=[[{"secondary_y": True}]])
+
+# 첫 번째 선: 아침식사 결식률 (왼쪽 Y축)
+fig_combined.add_trace(
+    go.Scatter(
+        x=data["연도"],
+        y=data["아침식사 결식률"],
+        mode="lines+markers+text",
+        text=data["아침식사 결식률"].astype(str) + "%",
+        textposition="top left",
+        name="아침식사 결식률 (좌측 축)",
+        line=dict(color="#EF553B", width=3),
+        marker=dict(size=10)
+    ),
+    secondary_y=False
+)
+
+# 두 번째 선: 선택한 신체활동 실천율 (오른쪽 Y축)
+fig_combined.add_trace(
+    go.Scatter(
+        x=data["연도"],
+        y=data[activity],
+        mode="lines+markers+text",
+        text=data[activity].astype(str) + "%",
+        textposition="bottom right",
+        name=f"{activity} (우측 축)",
+        line=dict(color="#636EFA", width=3),
+        marker=dict(size=10, symbol="diamond")
+    ),
+    secondary_y=True
+)
+
+fig_combined.update_layout(
+    title=f"연도별 아침식사 결식률 vs {activity} 변화 추이",
+    xaxis_title="연도",
+    height=450,
+    template="plotly_white",
+    hovermode="x unified",
+    legend=dict(
+        orientation="h",
+        yanchor="bottom",
+        y=1.02,
+        xanchor="right",
+        x=1
+    )
+)
+
+# 왼쪽 Y축 설정 (결식률)
+fig_combined.update_yaxes(
+    title_text="아침식사 결식률 (%)",
+    title_font=dict(color="#EF553B"),
+    tickfont=dict(color="#EF553B"),
+    range=[min(x) - 3, max(x) + 4],
+    secondary_y=False
+)
+
+# 오른쪽 Y축 설정 (실천율)
+fig_combined.update_yaxes(
+    title_text=f"{activity} (%)",
+    title_font=dict(color="#636EFA"),
+    tickfont=dict(color="#636EFA"),
+    range=[max(0, min(y) - 5), max(y) + 8],
+    showgrid=False,
+    secondary_y=True
+)
+
+st.plotly_chart(fig_combined, use_container_width=True)
+
+st.divider()
+
+# =====================================
+# 6. 회귀분석 및 오차 계산
+# =====================================
+reg = stats.linregress(x, y)
+
+slope = reg.slope
+intercept = reg.intercept
+r = reg.rvalue
+p = reg.pvalue
+
+pred = intercept + slope * x
+residual = y - pred
+
+# 결정계수
+sse = np.sum(residual ** 2)
+sst = np.sum((y - np.mean(y)) ** 2)
+r2 = 1 - sse / sst
+
+# 오차 평가 지표
+mse = np.mean(residual ** 2)
+rmse = np.sqrt(mse)
+mae = np.mean(np.abs(residual))
+
+# 베이스라인 (평균값 예측)
+baseline_pred = np.full(len(y), np.mean(y))
+baseline_mse = np.mean((y - baseline_pred) ** 2)
+baseline_rmse = np.sqrt(baseline_mse)
+baseline_mae = np.mean(np.abs(y - baseline_pred))
+
+# 예측값 및 잔차 저장
+data["회귀 예측값"] = pred
+data["잔차"] = residual
+
+# =====================================
+# 7. 모델 평가 지표 (MAE, MSE, 결정계수 중심)
+# =====================================
+st.subheader("📌 1. 회귀모형 평가 지표")
+
+c1, c2, c3, c4 = st.columns(4)
+
+c1.metric("결정계수 (R²)", f"{r2:.4f}")
+c2.metric("MSE (평균제곱오차)", f"{mse:.4f}")
+c3.metric("MAE (평균절대오차)", f"{mae:.4f}")
+c4.metric("회귀계수 (기울기)", f"{slope:.4f}")
+
+st.markdown("### 📐 도출된 회귀식")
+st.latex(rf"\hat{{Y}} = {intercept:.4f} {slope:+.4f}X")
+
+# =====================================
+# 8. 실제값과 회귀선
+# =====================================
+st.divider()
+st.subheader("📈 2. 실제 데이터와 회귀선")
+
+fig = go.Figure()
+
+fig.add_trace(
+    go.Scatter(
+        x=x,
+        y=y,
+        mode="markers+text",
+        text=data["연도"].astype(str),
+        textposition="top center",
+        name="실제 관측값",
+        marker=dict(size=12, color="#636EFA")
+    )
+)
+
+x_line = np.linspace(min(x), max(x), 100)
+y_line = intercept + slope * x_line
+
+fig.add_trace(
+    go.Scatter(
+        x=x_line,
+        y=y_line,
+        mode="lines",
+        name="회귀선",
+        line=dict(color="#00CC96", width=3)
+    )
+)
+
+fig.update_layout(
+    height=480,
+    xaxis_title="아침식사 결식률 (%)",
+    yaxis_title=f"{activity} (%)",
+    template="plotly_white"
+)
+
+st.plotly_chart(fig, use_container_width=True)
+
+# =====================================
+# 9. 회귀모형 비교 (베이스라인 vs 선형회귀모형)
+# =====================================
+st.divider()
+st.subheader("📊 3. 회귀모형 비교")
+
+comparison = pd.DataFrame({
+    "모델": ["평균값 베이스라인", "단순 선형회귀모형"],
+    "결정계수 (R²)": [0.0000, r2],
+    "MSE": [baseline_mse, mse],
+    "MAE": [baseline_mae, mae],
+    "RMSE": [baseline_rmse, rmse]
+})
+
+st.dataframe(
+    comparison.round(4),
+    use_container_width=True,
+    hide_index=True
+)
+
+col_chart1, col_chart2 = st.columns(2)
+
+with col_chart1:
+    fig2_mse = go.Figure()
+    fig2_mse.add_trace(
+        go.Bar(
+            x=comparison["모델"],
+            y=comparison["MSE"],
+            marker_color=["#A0A0A0", "#00CC96"],
+            text=comparison["MSE"].round(3),
+            textposition="outside"
+        )
+    )
+    fig2_mse.update_layout(
+        title="MSE (평균제곱오차) 비교",
+        yaxis_title="MSE",
+        height=380,
+        template="plotly_white"
+    )
+    st.plotly_chart(fig2_mse, use_container_width=True)
+
+with col_chart2:
+    fig2_mae = go.Figure()
+    fig2_mae.add_trace(
+        go.Bar(
+            x=comparison["모델"],
+            y=comparison["MAE"],
+            marker_color=["#A0A0A0", "#636EFA"],
+            text=comparison["MAE"].round(3),
+            textposition="outside"
+        )
+    )
+    fig2_mae.update_layout(
+        title="MAE (평균절대오차) 비교",
+        yaxis_title="MAE",
+        height=380,
+        template="plotly_white"
+    )
+    st.plotly_chart(fig2_mae, use_container_width=True)
+
+st.caption(
+    "※ 위 지표들을 바탕으로 어떤 모델을 채택할지 직접 비교·판단할 수 있습니다. "
+    "(두 모델 모두 2019~2025년 7개 연도 데이터 기준)"
+)
+
+# =====================================
+# 10. 연도별 예측값과 잔차
+# =====================================
+st.divider()
+st.subheader("🔍 4. 연도별 예측값 및 잔차")
+
+result_table = data[
+    [
+        "연도",
+        "아침식사 결식률",
+        activity,
+        "회귀 예측값",
+        "잔차"
+    ]
+].copy()
+
+result_table.columns = [
+    "연도",
+    "결식률(%)",
+    "실제 실천율(%)",
+    "예측 실천율(%)",
+    "잔차(%p)"
+]
+
+st.dataframe(
+    result_table.round(3),
+    use_container_width=True,
+    hide_index=True
+)
+
+fig3 = go.Figure()
+
+fig3.add_trace(
+    go.Bar(
+        x=data["연도"],
+        y=data["잔차"],
+        marker_color="#EF553B",
+        name="잔차"
+    )
+)
+
+fig3.add_hline(
+    y=0,
+    line_dash="dash",
+    line_color="black"
+)
+
+fig3.update_layout(
+    title="연도별 잔차 분석",
+    xaxis_title="연도",
+    yaxis_title="잔차(%p)",
+    height=350,
+    template="plotly_white"
+)
+
+st.plotly_chart(fig3, use_container_width=True)
+
+# =====================================
+# 11. 수치 요약 (해석 참고용 데이터)
+# =====================================
+st.divider()
+st.subheader("💡 5. 분석 수치 요약")
+
+st.markdown(f"""
+- **분석 대상:** 전체 청소년
+- **선택 지표:** {activity}
+- **회귀계수 (기울기):** {slope:.4f} (결식률 1%p 증가 시 실천율 {slope:+.4f}%p 변화)
+- **결정계수 (R²):** {r2:.4f} (변동 설명력 약 {r2 * 100:.2f}%)
+- **MSE:** {mse:.4f} / **MAE:** {mae:.4f} / **RMSE:** {rmse:.4f}
+- **p-value:** {p:.5f}
+""")
+
+# =====================================
+# 12. 분석의 한계
+# =====================================
+st.divider()
+st.subheader("⚠️ 6. 분석의 한계 및 개선 방향")
+
+with st.expander("분석의 한계 자세히 보기", expanded=True):
+    st.markdown("""
+    1. **데이터 개수의 한계:** 2019~2025년 7개 연도만 분석했습니다.
+    2. **인과관계의 한계:** 회귀분석은 두 변수의 관계를 설명하지만 원인과 결과를 증명하지 않습니다.
+    3. **외부 요인의 영향:** 수면 시간, 학업 스트레스, 코로나19 등의 변수를 통제하지 못했습니다.
+    4. **시간적 추세:** 두 지표가 연도별로 반대 방향으로 변화한 것이 결과에 영향을 미쳤을 수 있습니다.
+    5. **예측력 검증 부족:** 동일한 데이터로 모델을 학습하고 평가했습니다.
+
+    **개선 방향**
+    - 더 긴 기간의 데이터 확보 및 개인별 설문자료 활용
+    - 수면 시간과 학업 스트레스 등 추가 변수 분석
+    - 새로운 데이터로 예측 성능 검증
+    """)
+
+# =====================================
+# 13. 최종 발표 결론 (직접 작성란)
+# =====================================
+st.divider()
+st.subheader("🎓 7. 최종 발표 결론")
+
+conclusion_text = st.text_area(
+    label="위 분석 결과와 모델 비교를 바탕으로 최종 발표 결론을 직접 작성해 주세요.",
+    placeholder="예시:\n1. 선택한 모델과 그 이유 (MSE, MAE, 결정계수 근거):\n2. 탐구 질문에 대한 답:\n3. 분석의 의의 및 한계점:",
+    height=200
+)
+
+if conclusion_text:
+    st.markdown("#### 📝 작성된 최종 결론 미리보기")
+    st.info(conclusion_text)
+
+st.divider()
+
+st.caption(
+    "자료: 제공된 청소년건강행태조사 수치 | "
+    "기간: 2019~2025년 | "
+    "분석: 단순 선형회귀분석"
+)
+
+```
+
+### 주요 변경 포인트
+
+* **X자 교차 시각화:** 붉은색 선(아침식사 결식률)은 우상향하고 파란색 선(신체활동 실천율)은 우하향하면서 **두 선이 교차하는 형태**가 한 그래프에 그려져 반비례 관계가 훨씬 뚜렷하게 드러납니다.
+* **가독성 개선:** 두 선의 숫자 라벨이 서로 부딪히지 않도록 결식률은 점 위쪽(`top left`), 실천율은 점 아래쪽(`bottom right`)에 배치하고 마커 모양도 원형과 마름모로 구분했습니다.
