@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 from scipy import stats
 
 # =====================================
@@ -80,59 +81,77 @@ x = data["아침식사 결식률"].to_numpy(dtype=float)
 y = data[activity].to_numpy(dtype=float)
 
 # =====================================
-# 5. 최상단 꺾은선 그래프 2개 (연도별 추이 비교)
+# 5. 최상단 통합 꺾은선 그래프 (이중 Y축)
 # =====================================
-st.subheader("📉 0. 연도별 아침식사 결식률 및 신체활동 실천율 추이")
+st.subheader("📉 0. 연도별 아침식사 결식률 및 신체활동 실천율 추이 비교")
 
-col_line1, col_line2 = st.columns(2)
+fig_combined = make_subplots(specs=[[{"secondary_y": True}]])
 
-with col_line1:
-    fig_line1 = go.Figure()
-    fig_line1.add_trace(
-        go.Scatter(
-            x=data["연도"],
-            y=data["아침식사 결식률"],
-            mode="lines+markers+text",
-            text=data["아침식사 결식률"].astype(str) + "%",
-            textposition="top center",
-            name="아침식사 결식률",
-            line=dict(color="#EF553B", width=3),
-            marker=dict(size=9)
-        )
-    )
-    fig_line1.update_layout(
-        title="연도별 아침식사 결식률 변화 (%)",
-        xaxis_title="연도",
-        yaxis_title="결식률 (%)",
-        yaxis_range=[min(x) - 3, max(x) + 4],
-        height=380,
-        template="plotly_white"
-    )
-    st.plotly_chart(fig_line1, use_container_width=True)
+# 첫 번째 선: 아침식사 결식률 (왼쪽 Y축)
+fig_combined.add_trace(
+    go.Scatter(
+        x=data["연도"],
+        y=data["아침식사 결식률"],
+        mode="lines+markers+text",
+        text=data["아침식사 결식률"].astype(str) + "%",
+        textposition="top left",
+        name="아침식사 결식률 (좌측 축)",
+        line=dict(color="#EF553B", width=3),
+        marker=dict(size=10)
+    ),
+    secondary_y=False
+)
 
-with col_line2:
-    fig_line2 = go.Figure()
-    fig_line2.add_trace(
-        go.Scatter(
-            x=data["연도"],
-            y=data[activity],
-            mode="lines+markers+text",
-            text=data[activity].astype(str) + "%",
-            textposition="top center",
-            name=activity,
-            line=dict(color="#636EFA", width=3),
-            marker=dict(size=9)
-        )
+# 두 번째 선: 선택한 신체활동 실천율 (오른쪽 Y축)
+fig_combined.add_trace(
+    go.Scatter(
+        x=data["연도"],
+        y=data[activity],
+        mode="lines+markers+text",
+        text=data[activity].astype(str) + "%",
+        textposition="bottom right",
+        name=f"{activity} (우측 축)",
+        line=dict(color="#636EFA", width=3),
+        marker=dict(size=10, symbol="diamond")
+    ),
+    secondary_y=True
+)
+
+fig_combined.update_layout(
+    title=f"연도별 아침식사 결식률 vs {activity} 변화 추이",
+    xaxis_title="연도",
+    height=450,
+    template="plotly_white",
+    hovermode="x unified",
+    legend=dict(
+        orientation="h",
+        yanchor="bottom",
+        y=1.02,
+        xanchor="right",
+        x=1
     )
-    fig_line2.update_layout(
-        title=f"연도별 {activity} 변화 (%)",
-        xaxis_title="연도",
-        yaxis_title="실천율 (%)",
-        yaxis_range=[max(0, min(y) - 5), max(y) + 8],
-        height=380,
-        template="plotly_white"
-    )
-    st.plotly_chart(fig_line2, use_container_width=True)
+)
+
+# 왼쪽 Y축 설정 (결식률)
+fig_combined.update_yaxes(
+    title_text="아침식사 결식률 (%)",
+    title_font=dict(color="#EF553B"),
+    tickfont=dict(color="#EF553B"),
+    range=[min(x) - 3, max(x) + 4],
+    secondary_y=False
+)
+
+# 오른쪽 Y축 설정 (실천율)
+fig_combined.update_yaxes(
+    title_text=f"{activity} (%)",
+    title_font=dict(color="#636EFA"),
+    tickfont=dict(color="#636EFA"),
+    range=[max(0, min(y) - 5), max(y) + 8],
+    showgrid=False,
+    secondary_y=True
+)
+
+st.plotly_chart(fig_combined, use_container_width=True)
 
 st.divider()
 
