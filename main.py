@@ -1,281 +1,475 @@
+
 import streamlit as st
 import pandas as pd
-import requests
+import numpy as np
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 from scipy import stats
 
-# 페이지 기본 설정
+# =====================================
+# 1. 페이지 설정
+# =====================================
 st.set_page_config(
-    page_title="청소년 아침식사 결식률과 신체활동 실천율 분석",
+    page_title="청소년 생활습관 회귀분석",
     page_icon="📊",
     layout="wide"
 )
 
-# KOSIS 원본 통계표 정보 (사용자 제공 링크 기반)
-KOSIS_META = {
-    "breakfast": {
-        "orgId": "177",
-        "tblId": "DT_117_12_Y040",
-        "url": "https://kosis.kr/statHtml/statHtml.do?orgId=177&tblId=DT_117_12_Y040&conn_path=I2",
-        "title": "주5일 이상 아침식사 결식률 (청소년건강행태조사)"
-    },
-    "physical": {
-        "orgId": "177",
-        "tblId": "DT_117109_007",
-        "url": "https://kosis.kr/statHtml/statHtml.do?orgId=177&tblId=DT_117109_007&conn_path=I2",
-        "title": "신체활동 영역 지표 결과 (청소년건강행태조사)"
-    }
-}
+st.title("📊 청소년 아침식사 결식률과 신체활동 실천율 회귀분석")
 
-def fetch_kosis_openapi(api_key: str, org_id: str, tbl_id: str):
-    """KOSIS OpenAPI를 통해 실시간 JSON 데이터를 요청하는 함수"""
-    endpoint = "https://kosis.kr/openapi/Param/statisticsParameterData.do"
-    params = {
-        "method": "getList",
-        "apiKey": api_key,
-        "itmId": "ALL",
-        "objL1": "ALL",
-        "objL2": "ALL",
-        "format": "json",
-        "jsonVD": "Y",
-        "prdSe": "Y",
-        "startPrdDe": "2019",
-        "endPrdDe": "2025",
-        "orgId": org_id,
-        "tblId": tbl_id
-    }
-    resp = requests.get(endpoint, params=params, timeout=10)
-    resp.raise_for_status()
-    data = resp.json()
-    if isinstance(data, dict) and "err" in data:
-        raise ValueError(f"KOSIS API 오류: {data.get('errMsg', '인증키 또는 파라미터 확인 필요')}")
-    return pd.DataFrame(data)
+st.markdown("""
+**탐구 질문:** 청소년의 아침식사 결식률이 높아질수록
+신체활동 실천율은 얼마나 감소하는가?
 
+**분석 방법:** 단순 선형회귀분석
+""")
+
+st.divider()
+
+# =====================================
+# 2. 데이터 입력
+# =====================================
 @st.cache_data
-def get_official_kosis_dataset():
-    """
-    KOSIS 공식 통계표(DT_117_12_Y040, DT_117109_007) 2019~2025년 확정 데이터
-    (CSV 파일 없이 단독 실행 가능하도록 내장)
-    """
-    years = ["2019", "2020", "2021", "2022", "2023", "2024", "2025"]
-    raw_records = [
-        # 전체
-        ("전체", "2019", 35.7, 29.8, 56.4, 28.9),
-        ("전체", "2020", 37.3, 19.1, 39.6, 25.6),
-        ("전체", "2021", 38.0, 18.2, 39.1, 26.4),
-        ("전체", "2022", 39.0, 21.9, 45.0, 27.6),
-        ("전체", "2023", 41.1, 14.6, 34.3, 23.9),
-        ("전체", "2024", 42.4, 13.5, 33.0, 21.9),
-        ("전체", "2025", 43.6, 11.4, 28.9, 21.9),
-        # 남학생
-        ("남학생", "2019", 34.6, 40.8, 69.3, 38.4),
-        ("남학생", "2020", 35.5, 25.3, 50.7, 35.4),
-        ("남학생", "2021", 37.0, 23.8, 47.8, 38.5),
-        ("남학생", "2022", 37.4, 30.5, 58.0, 40.9),
-        ("남학생", "2023", 39.7, 21.6, 48.2, 37.9),
-        ("남학생", "2024", 40.2, 21.0, 48.1, 35.7),
-        ("남학생", "2025", 41.9, 16.7, 42.2, 33.4),
-        # 여학생
-        ("여학생", "2019", 36.9, 18.1, 42.8, 18.8),
-        ("여학생", "2020", 39.2, 12.4, 27.9, 15.2),
-        ("여학생", "2021", 39.1, 12.2, 29.8, 13.6),
-        ("여학생", "2022", 40.7, 12.7, 31.2, 13.6),
-        ("여학생", "2023", 42.6, 7.2, 19.7, 9.2),
-        ("여학생", "2024", 44.7, 5.5, 17.1, 7.2),
-        ("여학생", "2025", 45.3, 5.8, 14.9, 9.8),
+def load_data():
+
+    records = [
+        ("전체", 2019, 35.7, 29.8, 56.4, 28.9),
+        ("전체", 2020, 37.3, 19.1, 39.6, 25.6),
+        ("전체", 2021, 38.0, 18.2, 39.1, 26.4),
+        ("전체", 2022, 39.0, 21.9, 45.0, 27.6),
+        ("전체", 2023, 41.1, 14.6, 34.3, 23.9),
+        ("전체", 2024, 42.4, 13.5, 33.0, 21.9),
+        ("전체", 2025, 43.6, 11.4, 28.9, 21.9),
+
+        ("남학생", 2019, 34.6, 40.8, 69.3, 38.4),
+        ("남학생", 2020, 35.5, 25.3, 50.7, 35.4),
+        ("남학생", 2021, 37.0, 23.8, 47.8, 40.9),
+        ("남학생", 2023, 39.7, 21.6, 48.2, 37.9),
+        ("남학생", 2024, 40.2, 21.0, 48.1, 35.7),
+        ("남학생", 2025, 41.9, 16.7, 42.2, 33.4),
+
+        ("여학생", 2019, 36.9, 18.1, 42.8, 18.8),
+        ("여학생", 2020, 39.2, 12.4, 27.9, 15.2),
+        ("여학생", 2021, 39.1, 12.2, 29.8, 13.6),
+        ("여학생", 2022, 40.7, 12.7, 31.2, 13.6),
+        ("여학생", 2023, 42.6, 7.2, 19.7, 9.2),
+        ("여학생", 2024, 44.7, 5.5, 17.1, 7.2),
+        ("여학생", 2025, 45.3, 5.8, 14.9, 9.8),
     ]
+
     columns = [
         "성별",
         "연도",
-        "아침식사 결식률(%)",
+        "아침식사 결식률",
         "하루 60분 주5일 이상 신체활동 실천율",
         "주3일 이상 고강도 신체활동 실천율",
-        "주3일 이상 근력강화운동 실천율",
+        "주3일 이상 근력강화운동 실천율"
     ]
-    return pd.DataFrame(raw_records, columns=columns)
 
-pa_options = [
+    return pd.DataFrame(records, columns=columns)
+
+
+df = load_data()
+
+# =====================================
+# 3. 사이드바
+# =====================================
+st.sidebar.header("🎛️ 분석 설정")
+
+gender = st.sidebar.selectbox(
+    "분석 대상",
+    ["전체", "남학생", "여학생"]
+)
+
+activity_options = [
     "하루 60분 주5일 이상 신체활동 실천율",
     "주3일 이상 고강도 신체활동 실천율",
-    "주3일 이상 근력강화운동 실천율",
+    "주3일 이상 근력강화운동 실천율"
 ]
 
-# --- 사이드바: 발표 제어 및 KOSIS 링크 연동 패널 ---
-st.sidebar.header("🎛️ 발표 분석 옵션")
-selected_gender = st.sidebar.radio(
-    "분석 대상(성별) 선택",
-    options=["전체", "남학생", "여학생"],
-    index=0
-)
-selected_pa = st.sidebar.selectbox(
-    "신체활동 지표 선택",
-    options=pa_options,
-    index=0
+activity = st.sidebar.selectbox(
+    "신체활동 지표",
+    activity_options
 )
 
-st.sidebar.markdown("---")
-with st.sidebar.expander("🔗 KOSIS OpenAPI 실시간 연동 (선택)"):
-    st.caption("KOSIS 웹 페이지는 동적 로딩 방식이므로 실시간 API 호출 시 인증키가 필요합니다. 미입력 시 내장된 KOSIS 공식 통계표 수치를 사용합니다.")
-    kosis_api_key = st.text_input("KOSIS OpenAPI 인증키", type="password", placeholder="발급받은 인증키 입력")
-    if kosis_api_key:
-        try:
-            with st.spinner("KOSIS 서버에서 실시간 통계 수신 중..."):
-                bf_live = fetch_kosis_openapi(kosis_api_key, KOSIS_META["breakfast"]["orgId"], KOSIS_META["breakfast"]["tblId"])
-                pa_live = fetch_kosis_openapi(kosis_api_key, KOSIS_META["physical"]["orgId"], KOSIS_META["physical"]["tblId"])
-            st.success(f"실시간 연동 완료 (결식률 {len(bf_live)}건, 신체활동 {len(pa_live)}건)")
-        except Exception as e:
-            st.error(f"API 호출 실패(내장 공식 데이터로 대체): {e}")
+# =====================================
+# 4. 데이터 필터링
+# =====================================
+data = df[df["성별"] == gender].copy()
+data = data.sort_values("연도").reset_index(drop=True)
 
-st.sidebar.markdown("---")
-st.sidebar.markdown("**📎 원본 KOSIS 통계 링크**")
-st.sidebar.markdown(f"- [주5일 이상 아침식사 결식률 (DT_117_12_Y040)]({KOSIS_META['breakfast']['url']})")
-st.sidebar.markdown(f"- [신체활동 영역 지표 결과 (DT_117109_007)]({KOSIS_META['physical']['url']})")
+x = data["아침식사 결식률"].to_numpy(dtype=float)
+y = data[activity].to_numpy(dtype=float)
 
-# 데이터 로드 및 필터링
-df = get_official_kosis_dataset()
-filtered_df = df[df["성별"] == selected_gender].copy()
-x_vals = filtered_df["아침식사 결식률(%)"]
-y_vals = filtered_df[selected_pa]
+# =====================================
+# 5. 회귀분석
+# =====================================
+reg = stats.linregress(x, y)
 
-# 피어슨 상관분석 및 선형 회귀 계산
-r_val, p_val = stats.pearsonr(x_vals, y_vals)
-slope, intercept, _, _, _ = stats.linregress(x_vals, y_vals)
-filtered_df["회귀선"] = slope * x_vals + intercept
+slope = reg.slope
+intercept = reg.intercept
+r = reg.rvalue
+p = reg.pvalue
 
-# --- 메인 화면 헤더 ---
-st.title("📊 청소년 아침식사 결식률과 신체활동 실천율의 상관관계")
-st.markdown(
-    f"**탐구 질문:** *청소년의 아침식사 결식률과 신체활동 실천율 사이에는 정말 유의미한 관계가 있는가?*  \n"
-    f"**데이터 출처:** 질병관리청 청소년건강행태조사 (KOSIS `DT_117_12_Y040`, `DT_117109_007` / 분석 기준: **{selected_gender}**)"
-)
-st.markdown("---")
+pred = intercept + slope * x
+residual = y - pred
 
-# --- 1. 핵심 통계 요약 카드 ---
-col1, col2, col3, col4 = st.columns(4)
+# 결정계수
+sse = np.sum(residual ** 2)
+sst = np.sum((y - np.mean(y)) ** 2)
+r2 = 1 - sse / sst
 
-bf_diff = x_vals.iloc[-1] - x_vals.iloc[0]
-pa_diff = y_vals.iloc[-1] - y_vals.iloc[0]
+# 오차 평가
+mse = np.mean(residual ** 2)
+rmse = np.sqrt(mse)
+mae = np.mean(np.abs(residual))
 
-col1.metric(
-    label="2025년 아침식사 결식률",
-    value=f"{x_vals.iloc[-1]:.1f}%",
-    delta=f"{bf_diff:+.1f}%p (2019년 대비)",
-    delta_color="inverse"
-)
-col2.metric(
-    label="2025년 신체활동 실천율",
-    value=f"{y_vals.iloc[-1]:.1f}%",
-    delta=f"{pa_diff:+.1f}%p (2019년 대비)",
-    delta_color="normal"
-)
-col3.metric(
-    label="피어슨 상관계수 (r)",
-    value=f"{r_val:.4f}",
-    delta="강한 음(-)의 상관관계" if r_val <= -0.7 else "보통 음(-)의 상관관계",
-    delta_color="off"
-)
-col4.metric(
-    label="통계적 유의확률 (p-value)",
-    value=f"{p_val:.4f}",
-    delta="통계적으로 유의미 (p < 0.05)" if p_val < 0.05 else "유의수준 미달 (p ≥ 0.05)",
-    delta_color="normal" if p_val < 0.05 else "off"
+# 베이스라인
+baseline_pred = np.full(len(y), np.mean(y))
+baseline_mse = np.mean((y - baseline_pred) ** 2)
+baseline_rmse = np.sqrt(baseline_mse)
+
+# 예측값 및 잔차 저장
+data["회귀 예측값"] = pred
+data["잔차"] = residual
+
+# =====================================
+# 6. 핵심 통계
+# =====================================
+st.subheader("📌 1. 회귀분석 핵심 결과")
+
+c1, c2, c3, c4 = st.columns(4)
+
+c1.metric("회귀계수", f"{slope:.4f}")
+c2.metric("결정계수 R²", f"{r2:.4f}")
+c3.metric("MSE", f"{mse:.4f}")
+c4.metric("RMSE", f"{rmse:.4f}")
+
+st.markdown("### 📐 계산된 회귀식")
+
+st.latex(
+    rf"\hat{{Y}}={intercept:.4f}{slope:+.4f}X"
 )
 
-st.markdown("<br>", unsafe_allow_html=True)
+if slope < 0:
+    st.info(
+        f"아침식사 결식률이 1%p 증가할 때 "
+        f"신체활동 실천율은 평균적으로 "
+        f"{abs(slope):.2f}%p 감소하는 회귀 관계가 나타났습니다."
+    )
+else:
+    st.info(
+        f"아침식사 결식률이 1%p 증가할 때 "
+        f"신체활동 실천율은 평균적으로 "
+        f"{slope:.2f}%p 증가하는 회귀 관계가 나타났습니다."
+    )
 
-# --- 2. 시각화 영역 (2단 구성) ---
-left_chart, right_chart = st.columns(2)
+# =====================================
+# 7. 실제값과 회귀선
+# =====================================
+st.divider()
+st.subheader("📈 2. 실제 데이터와 회귀선")
 
-with left_chart:
-    st.subheader("1️⃣ 연도별 변화 추이 (2019~2025)")
-    fig_trend = make_subplots(specs=[[{"secondary_y": True}]])
+fig = go.Figure()
 
-    fig_trend.add_trace(
-        go.Scatter(
-            x=filtered_df["연도"],
-            y=filtered_df["아침식사 결식률(%)"],
-            name="아침식사 결식률 (%)",
-            mode="lines+markers+text",
-            text=filtered_df["아침식사 결식률(%)"].apply(lambda v: f"{v:.1f}%"),
-            textposition="top center",
-            line=dict(color="#EF553B", width=3),
-            marker=dict(size=9)
+fig.add_trace(
+    go.Scatter(
+        x=x,
+        y=y,
+        mode="markers+text",
+        text=data["연도"].astype(str),
+        textposition="top center",
+        name="실제 관측값",
+        marker=dict(size=12, color="#636EFA")
+    )
+)
+
+x_line = np.linspace(min(x), max(x), 100)
+y_line = intercept + slope * x_line
+
+fig.add_trace(
+    go.Scatter(
+        x=x_line,
+        y=y_line,
+        mode="lines",
+        name="회귀선",
+        line=dict(color="#00CC96", width=3)
+    )
+)
+
+fig.update_layout(
+    height=480,
+    xaxis_title="아침식사 결식률 (%)",
+    yaxis_title="신체활동 실천율 (%)",
+    template="plotly_white"
+)
+
+st.plotly_chart(fig, use_container_width=True)
+
+# =====================================
+# 8. 베이스라인 비교
+# =====================================
+st.divider()
+st.subheader("📊 3. 베이스라인과 회귀모형 비교")
+
+comparison = pd.DataFrame({
+    "모델": ["평균값 베이스라인", "선형회귀모형"],
+    "MSE": [baseline_mse, mse],
+    "RMSE": [baseline_rmse, rmse]
+})
+
+st.dataframe(
+    comparison.round(4),
+    use_container_width=True,
+    hide_index=True
+)
+
+fig2 = go.Figure()
+
+fig2.add_trace(
+    go.Bar(
+        x=comparison["모델"],
+        y=comparison["MSE"],
+        marker_color=["#A0A0A0", "#00CC96"],
+        text=comparison["MSE"].round(3),
+        textposition="outside"
+    )
+)
+
+fig2.update_layout(
+    title="평균제곱오차(MSE) 비교",
+    yaxis_title="MSE",
+    height=380,
+    template="plotly_white"
+)
+
+st.plotly_chart(fig2, use_container_width=True)
+
+if mse < baseline_mse:
+    st.success("회귀모형이 베이스라인보다 낮은 오차를 보입니다.")
+else:
+    st.warning("회귀모형이 베이스라인보다 낮은 오차를 보이지 않습니다.")
+
+st.caption(
+    "두 모델 모두 동일한 7개 연도 데이터에서 평가한 결과이며, "
+    "새로운 데이터에 대한 예측 성능을 의미하지 않습니다."
+)
+
+# =====================================
+# 9. 연도별 예측값과 잔차
+# =====================================
+st.divider()
+st.subheader("🔍 4. 연도별 예측값 및 잔차")
+
+result_table = data[
+    [
+        "연도",
+        "성별",
+        "아침식사 결식률",
+        activity,
+        "회귀 예측값",
+        "잔차"
+    ]
+].copy()
+
+result_table.columns = [
+    "연도",
+    "성별",
+    "결식률(%)",
+    "실제 실천율(%)",
+    "예측 실천율(%)",
+    "잔차(%p)"
+]
+
+st.dataframe(
+    result_table.round(3),
+    use_container_width=True,
+    hide_index=True
+)
+
+fig3 = go.Figure()
+
+fig3.add_trace(
+    go.Bar(
+        x=data["연도"],
+        y=data["잔차"],
+        marker_color="#EF553B",
+        name="잔차"
+    )
+)
+
+fig3.add_hline(
+    y=0,
+    line_dash="dash",
+    line_color="black"
+)
+
+fig3.update_layout(
+    title="연도별 잔차 분석",
+    xaxis_title="연도",
+    yaxis_title="잔차(%p)",
+    height=350
+)
+
+st.plotly_chart(fig3, use_container_width=True)
+
+# =====================================
+# 10. 성별 회귀분석 비교
+# =====================================
+st.divider()
+st.subheader("👥 5. 성별별 회귀분석 비교")
+
+gender_results = []
+
+for g in ["전체", "남학생", "여학생"]:
+
+    temp = df[df["성별"] == g]
+
+    gx = temp["아침식사 결식률"].to_numpy(dtype=float)
+    gy = temp[activity].to_numpy(dtype=float)
+
+    gr = stats.linregress(gx, gy)
+
+    gpred = gr.intercept + gr.slope * gx
+    gsse = np.sum((gy - gpred) ** 2)
+    gsst = np.sum((gy - gy.mean()) ** 2)
+    gr2 = 1 - gsse / gsst
+
+    gender_results.append({
+        "성별": g,
+        "회귀계수": gr.slope,
+        "절편": gr.intercept,
+        "결정계수": gr2,
+        "p-value": gr.pvalue
+    })
+
+gender_df = pd.DataFrame(gender_results)
+
+st.dataframe(
+    gender_df.round(4),
+    use_container_width=True,
+    hide_index=True
+)
+
+fig4 = go.Figure()
+
+fig4.add_trace(
+    go.Bar(
+        x=gender_df["성별"],
+        y=gender_df["결정계수"],
+        marker_color=["#636EFA", "#EF553B", "#00CC96"],
+        text=gender_df["결정계수"].apply(
+            lambda v: f"{v:.2%}"
         ),
-        secondary_y=False
+        textposition="outside"
     )
+)
 
-    fig_trend.add_trace(
-        go.Scatter(
-            x=filtered_df["연도"],
-            y=filtered_df[selected_pa],
-            name=f"{selected_pa} (%)",
-            mode="lines+markers+text",
-            text=filtered_df[selected_pa].apply(lambda v: f"{v:.1f}%"),
-            textposition="bottom center",
-            line=dict(color="#1F77B4", width=3),
-            marker=dict(size=9, symbol="square")
-        ),
-        secondary_y=True
-    )
+fig4.update_layout(
+    title="성별별 결정계수 비교",
+    yaxis_title="결정계수 R²",
+    yaxis_range=[0, 1.1],
+    height=400
+)
 
-    fig_trend.update_layout(
-        height=430,
-        hovermode="x unified",
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-        margin=dict(l=20, r=20, t=50, b=20)
-    )
-    fig_trend.update_yaxes(title_text="아침식사 결식률 (%)", secondary_y=False, range=[25, 52])
-    fig_trend.update_yaxes(title_text="신체활동 실천율 (%)", secondary_y=True, range=[0, 75])
+st.plotly_chart(fig4, use_container_width=True)
 
-    st.plotly_chart(fig_trend, use_container_width=True)
-
-with right_chart:
-    st.subheader("2️⃣ 결식률 vs 신체활동 상관관계 분석")
-    fig_scatter = go.Figure()
-
-    fig_scatter.add_trace(
-        go.Scatter(
-            x=filtered_df["아침식사 결식률(%)"],
-            y=filtered_df[selected_pa],
-            mode="markers+text",
-            text=filtered_df["연도"],
-            textposition="top right",
-            name="연도별 관측값",
-            marker=dict(size=12, color="#636EFA", line=dict(width=1.5, color="white"))
-        )
-    )
-
-    fig_scatter.add_trace(
-        go.Scatter(
-            x=filtered_df["아침식사 결식률(%)"],
-            y=filtered_df["회귀선"],
-            mode="lines",
-            name=f"추세선 (r = {r_val:.2f})",
-            line=dict(color="#00CC96", width=2.5, dash="dash")
-        )
-    )
-
-    fig_scatter.update_layout(
-        height=430,
-        xaxis_title="주5일 이상 아침식사 결식률 (%)",
-        yaxis_title=f"{selected_pa} (%)",
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-        margin=dict(l=20, r=20, t=50, b=20)
-    )
-
-    st.plotly_chart(fig_scatter, use_container_width=True)
-
-# --- 3. 발표 결론 및 데이터 출처 안내 ---
-st.markdown("---")
-st.subheader("💡 발표 핵심 요약 및 통계 출처")
+# =====================================
+# 11. 결과 자동 해석
+# =====================================
+st.divider()
+st.subheader("💡 6. 회귀분석 결과 해석")
 
 st.markdown(f"""
-    - **통계청 KOSIS 주5일 이상 아침식사 결식률 (`DT_117_12_Y040`):** [바로가기]({KOSIS_META['breakfast']['url']})
-    - **통계청 KOSIS 신체활동 영역 지표 결과 (`DT_117109_007`):** [바로가기]({KOSIS_META['physical']['url']})
-    """)
-st.dataframe(
-        filtered_df[["연도", "성별", "아침식사 결식률(%)", selected_pa]],
-        use_container_width=True,
-        hide_index=True
+**분석 대상:** {gender}
+
+**분석 지표:** {activity}
+
+- 회귀계수: {slope:.4f}
+- 결정계수: {r2:.4f}
+- MSE: {mse:.4f}
+- RMSE: {rmse:.4f}
+- MAE: {mae:.4f}
+- p-value: {p:.5f}
+""")
+
+st.markdown("### 결과 해석")
+
+if slope < 0:
+    st.write(
+        f"아침식사 결식률이 1%p 증가할 때 "
+        f"신체활동 실천율은 평균 {abs(slope):.2f}%p "
+        "감소하는 회귀 관계가 나타났습니다."
     )
+else:
+    st.write(
+        f"아침식사 결식률이 1%p 증가할 때 "
+        f"신체활동 실천율은 평균 {slope:.2f}%p "
+        "증가하는 회귀 관계가 나타났습니다."
+    )
+
+st.write(
+    f"결정계수는 {r2:.4f}로, "
+    f"신체활동 실천율의 연도별 변동 중 약 "
+    f"{r2 * 100:.2f}%를 회귀모형이 설명합니다."
+)
+
+if p < 0.05:
+    st.write("회귀계수는 5% 유의수준에서 통계적으로 유의합니다.")
+else:
+    st.write("회귀계수는 5% 유의수준에서 통계적으로 유의하지 않습니다.")
+
+# =====================================
+# 12. 분석의 한계
+# =====================================
+st.divider()
+st.subheader("⚠️ 7. 분석의 한계 및 개선 방향")
+
+with st.expander("분석의 한계 자세히 보기", expanded=True):
+
+    st.markdown("""
+    1. **데이터 개수의 한계:** 2019~2025년 7개 연도만 분석했습니다.
+    2. **인과관계의 한계:** 회귀분석은 두 변수의 관계를 설명하지만 원인과 결과를 증명하지 않습니다.
+    3. **외부 요인의 영향:** 수면 시간, 학업 스트레스, 코로나19 등의 변수를 통제하지 못했습니다.
+    4. **시간적 추세:** 두 지표가 연도별로 반대 방향으로 변화한 것이 결과에 영향을 미쳤을 수 있습니다.
+    5. **예측력 검증 부족:** 동일한 데이터로 모델을 학습하고 평가했습니다.
+
+    **개선 방향**
+
+    - 더 긴 기간의 데이터 확보
+    - 개인별 설문자료 활용
+    - 수면 시간과 학업 스트레스 등 추가 변수 분석
+    - 시간적 추세를 고려한 분석
+    - 새로운 데이터로 예측 성능 검증
+    """)
+
+# =====================================
+# 13. 최종 결론
+# =====================================
+st.divider()
+st.subheader("🎓 8. 최종 발표 결론")
+
+st.markdown(f"""
+이번 탐구에서는 청소년의 아침식사 결식률과
+신체활동 실천율의 관계를 알아보기 위해
+단순 선형회귀분석을 실시했습니다.
+
+분석 결과 현재 선택된 대상인 **{gender}**의
+회귀계수는 **{slope:.4f}**, 결정계수는 **{r2:.4f}**로 나타났습니다.
+
+이는 아침식사 결식률과 신체활동 실천율 사이에
+{"음의" if slope < 0 else "양의"} 회귀 관계가 있음을 의미합니다.
+
+다만 분석 자료가 7개 연도에 한정되어 있고,
+다른 생활습관 요인을 통제하지 못했다는 한계가 있습니다.
+
+따라서 향후 더 다양한 자료와 변수를 활용한
+추가 분석이 필요합니다.
+""")
+
+st.divider()
+
+st.caption(
+    "자료: 제공된 청소년건강행태조사 수치 | "
+    "기간: 2019~2025년 | "
+    "분석: 단순 선형회귀분석"
+)
