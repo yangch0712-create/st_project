@@ -106,4 +106,303 @@ with col_line1:
         yaxis_title="결식률 (%)",
         yaxis_range=[min(x) - 3, max(x) + 4],
         height=380,
-        template="plotly_white
+        template="plotly_white"
+    )
+    st.plotly_chart(fig_line1, use_container_width=True)
+
+with col_line2:
+    fig_line2 = go.Figure()
+    fig_line2.add_trace(
+        go.Scatter(
+            x=data["연도"],
+            y=data[activity],
+            mode="lines+markers+text",
+            text=data[activity].astype(str) + "%",
+            textposition="top center",
+            name=activity,
+            line=dict(color="#636EFA", width=3),
+            marker=dict(size=9)
+        )
+    )
+    fig_line2.update_layout(
+        title=f"연도별 {activity} 변화 (%)",
+        xaxis_title="연도",
+        yaxis_title="실천율 (%)",
+        yaxis_range=[max(0, min(y) - 5), max(y) + 8],
+        height=380,
+        template="plotly_white"
+    )
+    st.plotly_chart(fig_line2, use_container_width=True)
+
+st.divider()
+
+# =====================================
+# 6. 회귀분석 및 오차 계산
+# =====================================
+reg = stats.linregress(x, y)
+
+slope = reg.slope
+intercept = reg.intercept
+r = reg.rvalue
+p = reg.pvalue
+
+pred = intercept + slope * x
+residual = y - pred
+
+# 결정계수
+sse = np.sum(residual ** 2)
+sst = np.sum((y - np.mean(y)) ** 2)
+r2 = 1 - sse / sst
+
+# 오차 평가 지표
+mse = np.mean(residual ** 2)
+rmse = np.sqrt(mse)
+mae = np.mean(np.abs(residual))
+
+# 베이스라인 (평균값 예측)
+baseline_pred = np.full(len(y), np.mean(y))
+baseline_mse = np.mean((y - baseline_pred) ** 2)
+baseline_rmse = np.sqrt(baseline_mse)
+baseline_mae = np.mean(np.abs(y - baseline_pred))
+
+# 예측값 및 잔차 저장
+data["회귀 예측값"] = pred
+data["잔차"] = residual
+
+# =====================================
+# 7. 모델 평가 지표 (MAE, MSE, 결정계수 중심)
+# =====================================
+st.subheader("📌 1. 회귀모형 평가 지표")
+
+c1, c2, c3, c4 = st.columns(4)
+
+c1.metric("결정계수 (R²)", f"{r2:.4f}")
+c2.metric("MSE (평균제곱오차)", f"{mse:.4f}")
+c3.metric("MAE (평균절대오차)", f"{mae:.4f}")
+c4.metric("회귀계수 (기울기)", f"{slope:.4f}")
+
+st.markdown("### 📐 도출된 회귀식")
+st.latex(rf"\hat{{Y}} = {intercept:.4f} {slope:+.4f}X")
+
+# =====================================
+# 8. 실제값과 회귀선
+# =====================================
+st.divider()
+st.subheader("📈 2. 실제 데이터와 회귀선")
+
+fig = go.Figure()
+
+fig.add_trace(
+    go.Scatter(
+        x=x,
+        y=y,
+        mode="markers+text",
+        text=data["연도"].astype(str),
+        textposition="top center",
+        name="실제 관측값",
+        marker=dict(size=12, color="#636EFA")
+    )
+)
+
+x_line = np.linspace(min(x), max(x), 100)
+y_line = intercept + slope * x_line
+
+fig.add_trace(
+    go.Scatter(
+        x=x_line,
+        y=y_line,
+        mode="lines",
+        name="회귀선",
+        line=dict(color="#00CC96", width=3)
+    )
+)
+
+fig.update_layout(
+    height=480,
+    xaxis_title="아침식사 결식률 (%)",
+    yaxis_title=f"{activity} (%)",
+    template="plotly_white"
+)
+
+st.plotly_chart(fig, use_container_width=True)
+
+# =====================================
+# 9. 회귀모형 비교 (베이스라인 vs 선형회귀모형)
+# =====================================
+st.divider()
+st.subheader("📊 3. 회귀모형 비교")
+
+comparison = pd.DataFrame({
+    "모델": ["평균값 베이스라인", "단순 선형회귀모형"],
+    "결정계수 (R²)": [0.0000, r2],
+    "MSE": [baseline_mse, mse],
+    "MAE": [baseline_mae, mae],
+    "RMSE": [baseline_rmse, rmse]
+})
+
+st.dataframe(
+    comparison.round(4),
+    use_container_width=True,
+    hide_index=True
+)
+
+col_chart1, col_chart2 = st.columns(2)
+
+with col_chart1:
+    fig2_mse = go.Figure()
+    fig2_mse.add_trace(
+        go.Bar(
+            x=comparison["모델"],
+            y=comparison["MSE"],
+            marker_color=["#A0A0A0", "#00CC96"],
+            text=comparison["MSE"].round(3),
+            textposition="outside"
+        )
+    )
+    fig2_mse.update_layout(
+        title="MSE (평균제곱오차) 비교",
+        yaxis_title="MSE",
+        height=380,
+        template="plotly_white"
+    )
+    st.plotly_chart(fig2_mse, use_container_width=True)
+
+with col_chart2:
+    fig2_mae = go.Figure()
+    fig2_mae.add_trace(
+        go.Bar(
+            x=comparison["모델"],
+            y=comparison["MAE"],
+            marker_color=["#A0A0A0", "#636EFA"],
+            text=comparison["MAE"].round(3),
+            textposition="outside"
+        )
+    )
+    fig2_mae.update_layout(
+        title="MAE (평균절대오차) 비교",
+        yaxis_title="MAE",
+        height=380,
+        template="plotly_white"
+    )
+    st.plotly_chart(fig2_mae, use_container_width=True)
+
+st.caption(
+    "※ 위 지표들을 바탕으로 어떤 모델을 채택할지 직접 비교·판단할 수 있습니다. "
+    "(두 모델 모두 2019~2025년 7개 연도 데이터 기준)"
+)
+
+# =====================================
+# 10. 연도별 예측값과 잔차
+# =====================================
+st.divider()
+st.subheader("🔍 4. 연도별 예측값 및 잔차")
+
+result_table = data[
+    [
+        "연도",
+        "아침식사 결식률",
+        activity,
+        "회귀 예측값",
+        "잔차"
+    ]
+].copy()
+
+result_table.columns = [
+    "연도",
+    "결식률(%)",
+    "실제 실천율(%)",
+    "예측 실천율(%)",
+    "잔차(%p)"
+]
+
+st.dataframe(
+    result_table.round(3),
+    use_container_width=True,
+    hide_index=True
+)
+
+fig3 = go.Figure()
+
+fig3.add_trace(
+    go.Bar(
+        x=data["연도"],
+        y=data["잔차"],
+        marker_color="#EF553B",
+        name="잔차"
+    )
+)
+
+fig3.add_hline(
+    y=0,
+    line_dash="dash",
+    line_color="black"
+)
+
+fig3.update_layout(
+    title="연도별 잔차 분석",
+    xaxis_title="연도",
+    yaxis_title="잔차(%p)",
+    height=350,
+    template="plotly_white"
+)
+
+st.plotly_chart(fig3, use_container_width=True)
+
+# =====================================
+# 11. 수치 요약 (해석 참고용 데이터)
+# =====================================
+st.divider()
+st.subheader("💡 5. 분석 수치 요약")
+
+st.markdown(f"""
+- **분석 대상:** 전체 청소년
+- **선택 지표:** {activity}
+- **회귀계수 (기울기):** {slope:.4f} (결식률 1%p 증가 시 실천율 {slope:+.4f}%p 변화)
+- **결정계수 (R²):** {r2:.4f} (변동 설명력 약 {r2 * 100:.2f}%)
+- **MSE:** {mse:.4f} / **MAE:** {mae:.4f} / **RMSE:** {rmse:.4f}
+- **p-value:** {p:.5f}
+""")
+
+# =====================================
+# 12. 분석의 한계
+# =====================================
+st.divider()
+st.subheader("⚠️ 6. 분석의 한계 및 개선 방향")
+
+with st.expander("분석의 한계 자세히 보기", expanded=True):
+    st.markdown("""
+    1. **데이터 개수의 한계:** 2019~2025년 7개 연도만 분석했습니다.
+    2. **인과관계의 한계:** 회귀분석은 두 변수의 관계를 설명하지만 원인과 결과를 증명하지 않습니다.
+    3. **외부 요인의 영향:** 수면 시간, 학업 스트레스, 코로나19 등의 변수를 통제하지 못했습니다.
+    4. **시간적 추세:** 두 지표가 연도별로 반대 방향으로 변화한 것이 결과에 영향을 미쳤을 수 있습니다.
+    5. **예측력 검증 부족:** 동일한 데이터로 모델을 학습하고 평가했습니다.
+
+    **개선 방향**
+    - 더 긴 기간의 데이터 확보 및 개인별 설문자료 활용
+    - 수면 시간과 학업 스트레스 등 추가 변수 분석
+    - 새로운 데이터로 예측 성능 검증
+    """)
+
+# =====================================
+# 13. 최종 발표 결론 (직접 작성란)
+# =====================================
+st.divider()
+st.subheader("🎓 7. 최종 발표 결론")
+
+conclusion_text = st.text_area(
+    label="위 분석 결과와 모델 비교를 바탕으로 최종 발표 결론을 직접 작성해 주세요.",
+    placeholder="예시:\n1. 선택한 모델과 그 이유 (MSE, MAE, 결정계수 근거):\n2. 탐구 질문에 대한 답:\n3. 분석의 의의 및 한계점:",
+    height=200
+)
+
+if conclusion_text:
+    st.markdown("#### 📝 작성된 최종 결론 미리보기")
+    st.info(conclusion_text)
+
+st.divider()
+
+st.caption(
+    "자료: 제공된 청소년건강행태조사 수치 | "
+    "기간: 2019~2025년 | "
+    "분석: 단순 선형회귀분석"
+)
