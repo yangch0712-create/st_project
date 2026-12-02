@@ -403,14 +403,105 @@ with st.expander("분석의 한계 자세히 보기", expanded=True):
     """)
 
 # =====================================
-# 13. 최종 발표 결론 (직접 작성란)
+# 13. 최종 발표 결론 + 사진
 # =====================================
 st.divider()
 st.subheader("🎓 7. 최종 발표 결론")
 
-st.markdown(f"""
-- **결론:** 여기에다가 작성하면 됩니다 
-""")
+# 분석 결과에 따라 결론 문장 자동 생성
+if slope < 0:
+    relationship_text = (
+        f"아침식사 결식률이 1%p 증가할 때 "
+        f"{activity}은 약 {abs(slope):.4f}%p 감소하는 경향을 보였다."
+    )
+elif slope > 0:
+    relationship_text = (
+        f"아침식사 결식률이 1%p 증가할 때 "
+        f"{activity}은 약 {slope:.4f}%p 증가하는 경향을 보였다."
+    )
+else:
+    relationship_text = (
+        "아침식사 결식률과 신체활동 실천율 사이에 뚜렷한 선형 변화가 나타나지 않았다."
+    )
+
+if p < 0.05:
+    p_text = (
+        f"p-value는 {p:.4f}로 0.05보다 작아 통계적으로 유의한 "
+        "선형 관계가 관찰되었다."
+    )
+else:
+    p_text = (
+        f"p-value는 {p:.4f}로 0.05보다 커 통계적으로 유의한 "
+        "관계가 확인되었다고 보기 어렵다."
+    )
+
+if mse < baseline_mse and mae < baseline_mae:
+    model_text = (
+        "평균값 베이스라인과 비교했을 때 선형회귀모형의 MSE와 MAE가 "
+        "모두 낮아, 이번 데이터에서는 더 작은 예측 오차를 보였다."
+    )
+else:
+    model_text = (
+        "평균값 베이스라인과 비교했을 때 선형회귀모형의 오차가 "
+        "모든 지표에서 더 낮지는 않았다."
+    )
+
+# 결론과 사진을 좌우로 배치
+conclusion_col, photo_col = st.columns([1.6, 1])
+
+with conclusion_col:
+    st.markdown("### 💡 핵심 결과")
+
+    st.markdown(f"""
+    이번 탐구에서는 2019년부터 2025년까지의 청소년 자료를 활용하여
+    아침식사 결식률과 신체활동 실천율 사이의 관계를 분석하였다.
+
+    **분석 결과**, {relationship_text}
+
+    회귀모형의 결정계수(R²)는 **{r2:.4f}**로 나타나
+    신체활동 실천율 변동의 약 **{r2 * 100:.2f}%**를 설명하였다.
+
+    모델 평가 결과는 다음과 같다.
+
+    - **MSE:** {mse:.4f}
+    - **MAE:** {mae:.4f}
+    - **RMSE:** {rmse:.4f}
+    - **회귀계수:** {slope:.4f}
+    - **p-value:** {p:.5f}
+
+    {model_text}
+
+    {p_text}
+
+    다만 분석 자료가 7개 연도에 한정되어 있고 수면 시간이나
+    학업 스트레스 등 다른 요인을 통제하지 못했다는 한계가 있다.
+    따라서 아침식사 결식이 신체활동 감소의 직접적인 원인이라고
+    단정할 수는 없다.
+
+    이번 탐구를 통해 청소년의 식습관과 신체활동을 함께 살펴볼
+    필요성을 확인했으며, 통계 결과를 해석할 때에는 수치뿐 아니라
+    데이터의 한계도 고려해야 한다는 점을 알게 되었다.
+    """)
+
+with photo_col:
+    st.markdown("### 📷 건강한 아침식사")
+
+    breakfast_image_url = (
+        "https://images.unsplash.com/"
+        "photo-1490645935967-10de6ba17061"
+        "?auto=format&fit=crop&w=900&q=85"
+    )
+
+    st.image(
+        breakfast_image_url,
+        caption="건강한 식습관의 중요성을 보여주는 아침식사 사진",
+        use_container_width=True
+    )
+
+    st.info(
+        "규칙적인 아침식사와 꾸준한 신체활동은 "
+        "청소년의 건강한 생활습관을 위해 함께 살펴볼 필요가 있다."
+    )
 
 st.divider()
 
