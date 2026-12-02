@@ -410,6 +410,7 @@ st.subheader("🎓 7. 최종 발표 결론")
 
 st.markdown(f"""
 - **결론:** 여기에다가 작성하면 됩니다 
+""")
 
 st.divider()
 
