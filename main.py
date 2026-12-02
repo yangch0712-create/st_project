@@ -1,3 +1,4 @@
+
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -17,7 +18,7 @@ st.set_page_config(
 st.title("📊 청소년 아침식사 결식률과 신체활동 실천율 회귀분석")
 
 st.markdown("""
-**탐구 질문:** 청소년의 아침식사 결식률이 높아질수록 
+**탐구 질문:** 청소년의 아침식사 결식률이 높아질수록
 신체활동 실천율은 얼마나 감소하는가?
 
 **분석 대상:** 전체 청소년 (2019~2025년)  
@@ -132,7 +133,6 @@ fig_combined.update_layout(
     )
 )
 
-# 왼쪽 Y축 설정 (결식률)
 fig_combined.update_yaxes(
     title_text="아침식사 결식률 (%)",
     title_font=dict(color="#EF553B"),
@@ -141,7 +141,6 @@ fig_combined.update_yaxes(
     secondary_y=False
 )
 
-# 오른쪽 Y축 설정 (실천율)
 fig_combined.update_yaxes(
     title_text=f"{activity} (%)",
     title_font=dict(color="#636EFA"),
@@ -171,7 +170,7 @@ residual = y - pred
 # 결정계수
 sse = np.sum(residual ** 2)
 sst = np.sum((y - np.mean(y)) ** 2)
-r2 = 1 - sse / sst
+r2 = 1 - sse / sst if sst != 0 else 0
 
 # 오차 평가 지표
 mse = np.mean(residual ** 2)
@@ -189,7 +188,7 @@ data["회귀 예측값"] = pred
 data["잔차"] = residual
 
 # =====================================
-# 7. 모델 평가 지표 (MAE, MSE, 결정계수 중심)
+# 7. 모델 평가 지표
 # =====================================
 st.subheader("📌 1. 회귀모형 평가 지표")
 
@@ -202,6 +201,10 @@ c4.metric("회귀계수 (기울기)", f"{slope:.4f}")
 
 st.markdown("### 📐 도출된 회귀식")
 st.latex(rf"\hat{{Y}} = {intercept:.4f} {slope:+.4f}X")
+
+st.caption(
+    "X: 아침식사 결식률(%) / Y: 선택한 신체활동 실천율(%)"
+)
 
 # =====================================
 # 8. 실제값과 회귀선
@@ -246,7 +249,7 @@ fig.update_layout(
 st.plotly_chart(fig, use_container_width=True)
 
 # =====================================
-# 9. 회귀모형 비교 (베이스라인 vs 선형회귀모형)
+# 9. 회귀모형 비교
 # =====================================
 st.divider()
 st.subheader("📊 3. 회귀모형 비교")
@@ -269,6 +272,7 @@ col_chart1, col_chart2 = st.columns(2)
 
 with col_chart1:
     fig2_mse = go.Figure()
+
     fig2_mse.add_trace(
         go.Bar(
             x=comparison["모델"],
@@ -278,16 +282,19 @@ with col_chart1:
             textposition="outside"
         )
     )
+
     fig2_mse.update_layout(
         title="MSE (평균제곱오차) 비교",
         yaxis_title="MSE",
         height=380,
         template="plotly_white"
     )
+
     st.plotly_chart(fig2_mse, use_container_width=True)
 
 with col_chart2:
     fig2_mae = go.Figure()
+
     fig2_mae.add_trace(
         go.Bar(
             x=comparison["모델"],
@@ -297,12 +304,14 @@ with col_chart2:
             textposition="outside"
         )
     )
+
     fig2_mae.update_layout(
         title="MAE (평균절대오차) 비교",
         yaxis_title="MAE",
         height=380,
         template="plotly_white"
     )
+
     st.plotly_chart(fig2_mae, use_container_width=True)
 
 st.caption(
@@ -368,7 +377,7 @@ fig3.update_layout(
 st.plotly_chart(fig3, use_container_width=True)
 
 # =====================================
-# 11. 수치 요약 (해석 참고용 데이터)
+# 11. 수치 요약
 # =====================================
 st.divider()
 st.subheader("💡 5. 분석 수치 요약")
@@ -403,106 +412,187 @@ with st.expander("분석의 한계 자세히 보기", expanded=True):
     """)
 
 # =====================================
-# 13. 최종 발표 결론 + 사진
+# 13. 결과 시각화
 # =====================================
 st.divider()
-st.subheader("🎓 7. 최종 발표 결론")
+st.subheader("📊 7. 결과")
 
-# 분석 결과에 따라 결론 문장 자동 생성
-if slope < 0:
-    relationship_text = (
-        f"아침식사 결식률이 1%p 증가할 때 "
-        f"{activity}은 약 {abs(slope):.4f}%p 감소하는 경향을 보였다."
+# -------------------------------------
+# 1) 실제값과 예측값 비교 산점도
+# -------------------------------------
+st.markdown("#### 실제값과 예측값 비교")
+
+fig_result = go.Figure()
+
+fig_result.add_trace(
+    go.Scatter(
+        x=y,
+        y=pred,
+        mode="markers+text",
+        text=data["연도"].astype(str),
+        textposition="top center",
+        name="연도별 예측값",
+        marker=dict(
+            size=11,
+            color="#234A87",
+            opacity=0.85
+        ),
+        hovertemplate=(
+            "실제값: %{x:.2f}%<br>"
+            "예측값: %{y:.2f}%<br>"
+            "<extra></extra>"
+        )
     )
-elif slope > 0:
-    relationship_text = (
-        f"아침식사 결식률이 1%p 증가할 때 "
-        f"{activity}은 약 {slope:.4f}%p 증가하는 경향을 보였다."
+)
+
+# 실제값과 예측값이 일치하는 기준선
+min_value = min(np.min(y), np.min(pred))
+max_value = max(np.max(y), np.max(pred))
+
+fig_result.add_trace(
+    go.Scatter(
+        x=[min_value, max_value],
+        y=[min_value, max_value],
+        mode="lines",
+        name="실제값 = 예측값",
+        line=dict(
+            color="black",
+            width=1.5,
+            dash="dash"
+        )
+    )
+)
+
+fig_result.update_layout(
+    height=430,
+    template="plotly_white",
+    xaxis_title="실제 신체활동 실천율 (%)",
+    yaxis_title="예측 신체활동 실천율 (%)",
+    legend=dict(
+        orientation="h",
+        y=1.12,
+        x=0
+    ),
+    margin=dict(l=30, r=30, t=45, b=30)
+)
+
+st.plotly_chart(
+    fig_result,
+    use_container_width=True
+)
+
+st.caption(
+    "점선은 실제값과 예측값이 일치하는 기준선이다. "
+    "점이 점선에 가까울수록 예측 오차가 작다는 의미이다."
+)
+
+# -------------------------------------
+# 2) 모델별 RMSE 비교 가로 막대그래프
+# -------------------------------------
+st.markdown("#### 모델별 예측 오차 비교")
+
+model_names = [
+    "평균값 베이스라인",
+    "단순 선형회귀모형"
+]
+
+rmse_values = [
+    baseline_rmse,
+    rmse
+]
+
+fig_model = go.Figure()
+
+fig_model.add_trace(
+    go.Bar(
+        x=rmse_values,
+        y=model_names,
+        orientation="h",
+        marker=dict(
+            color=["#A0A7B4", "#234A87"]
+        ),
+        text=[f"{value:.4f}" for value in rmse_values],
+        textposition="outside"
+    )
+)
+
+fig_model.update_layout(
+    height=260,
+    template="plotly_white",
+    xaxis_title="RMSE (낮을수록 예측 오차가 작음)",
+    yaxis_title="",
+    showlegend=False,
+    margin=dict(l=30, r=80, t=30, b=45)
+)
+
+st.plotly_chart(
+    fig_model,
+    use_container_width=True
+)
+
+# -------------------------------------
+# 3) 모델 평가 결과 수치
+# -------------------------------------
+st.markdown("#### 모델 평가 수치")
+
+evaluation = pd.DataFrame({
+    "평가 지표": ["결정계수(R²)", "MSE", "MAE", "RMSE"],
+    "평균값 베이스라인": [
+        0.0000,
+        baseline_mse,
+        baseline_mae,
+        baseline_rmse
+    ],
+    "단순 선형회귀모형": [
+        r2,
+        mse,
+        mae,
+        rmse
+    ]
+})
+
+st.dataframe(
+    evaluation.round(4),
+    use_container_width=True,
+    hide_index=True
+)
+
+# -------------------------------------
+# 4) 결과 해석
+# -------------------------------------
+st.markdown("#### 결과 해석")
+
+if rmse < baseline_rmse:
+    st.success(
+        f"단순 선형회귀모형의 RMSE는 {rmse:.4f}로, "
+        f"평균값 베이스라인의 RMSE인 {baseline_rmse:.4f}보다 낮았다. "
+        "따라서 이번 데이터에서는 선형회귀모형이 더 작은 예측 오차를 보였다."
     )
 else:
-    relationship_text = (
-        "아침식사 결식률과 신체활동 실천율 사이에 뚜렷한 선형 변화가 나타나지 않았다."
+    st.warning(
+        f"단순 선형회귀모형의 RMSE는 {rmse:.4f}로, "
+        f"평균값 베이스라인의 RMSE인 {baseline_rmse:.4f}보다 높았다. "
+        "따라서 이번 데이터에서는 선형회귀모형의 예측 성능이 "
+        "베이스라인보다 우수하다고 보기 어렵다."
     )
 
-if p < 0.05:
-    p_text = (
-        f"p-value는 {p:.4f}로 0.05보다 작아 통계적으로 유의한 "
-        "선형 관계가 관찰되었다."
-    )
-else:
-    p_text = (
-        f"p-value는 {p:.4f}로 0.05보다 커 통계적으로 유의한 "
-        "관계가 확인되었다고 보기 어렵다."
-    )
+st.markdown(f"""
+- **회귀계수:** {slope:.4f}
+- **결정계수(R²):** {r2:.4f}
+- **MSE:** {mse:.4f}
+- **MAE:** {mae:.4f}
+- **RMSE:** {rmse:.4f}
+- **p-value:** {p:.5f}
+""")
 
-if mse < baseline_mse and mae < baseline_mae:
-    model_text = (
-        "평균값 베이스라인과 비교했을 때 선형회귀모형의 MSE와 MAE가 "
-        "모두 낮아, 이번 데이터에서는 더 작은 예측 오차를 보였다."
-    )
-else:
-    model_text = (
-        "평균값 베이스라인과 비교했을 때 선형회귀모형의 오차가 "
-        "모든 지표에서 더 낮지는 않았다."
-    )
+st.caption(
+    "※ 분석 대상은 2019~2025년 총 7개 연도 자료이며, "
+    "모델 평가 수치는 해당 자료에 대한 학습 및 평가 결과이다."
+)
 
-# 결론과 사진을 좌우로 배치
-conclusion_col, photo_col = st.columns([1.6, 1])
-
-with conclusion_col:
-    st.markdown("### 💡 핵심 결과")
-
-    st.markdown(f"""
-    이번 탐구에서는 2019년부터 2025년까지의 청소년 자료를 활용하여
-    아침식사 결식률과 신체활동 실천율 사이의 관계를 분석하였다.
-
-    **분석 결과**, {relationship_text}
-
-    회귀모형의 결정계수(R²)는 **{r2:.4f}**로 나타나
-    신체활동 실천율 변동의 약 **{r2 * 100:.2f}%**를 설명하였다.
-
-    모델 평가 결과는 다음과 같다.
-
-    - **MSE:** {mse:.4f}
-    - **MAE:** {mae:.4f}
-    - **RMSE:** {rmse:.4f}
-    - **회귀계수:** {slope:.4f}
-    - **p-value:** {p:.5f}
-
-    {model_text}
-
-    {p_text}
-
-    다만 분석 자료가 7개 연도에 한정되어 있고 수면 시간이나
-    학업 스트레스 등 다른 요인을 통제하지 못했다는 한계가 있다.
-    따라서 아침식사 결식이 신체활동 감소의 직접적인 원인이라고
-    단정할 수는 없다.
-
-    이번 탐구를 통해 청소년의 식습관과 신체활동을 함께 살펴볼
-    필요성을 확인했으며, 통계 결과를 해석할 때에는 수치뿐 아니라
-    데이터의 한계도 고려해야 한다는 점을 알게 되었다.
-    """)
-
-with photo_col:
-    st.markdown("### 📷 건강한 아침식사")
-
-    breakfast_image_url = (
-        "https://images.unsplash.com/"
-        "photo-1490645935967-10de6ba17061"
-        "?auto=format&fit=crop&w=900&q=85"
-    )
-
-    st.image(
-        breakfast_image_url,
-        caption="건강한 식습관의 중요성을 보여주는 아침식사 사진",
-        use_container_width=True
-    )
-
-    st.info(
-        "규칙적인 아침식사와 꾸준한 신체활동은 "
-        "청소년의 건강한 생활습관을 위해 함께 살펴볼 필요가 있다."
-    )
-
+# =====================================
+# 14. 자료 출처
+# =====================================
 st.divider()
 
 st.caption(
